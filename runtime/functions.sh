@@ -223,7 +223,7 @@ initialize_database() {
           mv ${PG_HOME}/${PG_OLD_VERSION} ${PG_HOME}/${PG_OLD_VERSION}.migrating
 
           echo "‣ Installing PostgreSQL ${PG_OLD_VERSION}..."
-          if ! ( apt update &&  DEBIAN_FRONTEND=noninteractive apt install -y postgresql-${PG_OLD_VERSION} postgresql-client-${PG_OLD_VERSION} postgresql-${PG_OLD_VERSION}-pgvector postgresql-${PG_OLD_VERSION}-postgis-3 postgresql-${PG_OLD_VERSION}-postgis-3-scripts ) >/dev/null; then
+          if ! ( apt update &&  DEBIAN_FRONTEND=noninteractive apt install -y postgresql-${PG_OLD_VERSION} postgresql-client-${PG_OLD_VERSION} "postgresql-${PG_OLD_VERSION}-pgvector=${PGVECTOR_VERSION}-*" postgresql-${PG_OLD_VERSION}-postgis-3 postgresql-${PG_OLD_VERSION}-postgis-3-scripts ) >/dev/null; then
             echo "ERROR! Failed to install PostgreSQL ${PG_OLD_VERSION}. Exiting..."
             # first move the old data back
             rm -rf ${PG_HOME}/${PG_OLD_VERSION}

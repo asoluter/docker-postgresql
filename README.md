@@ -64,6 +64,12 @@ Alternatively you can build the image yourself.
 docker build -t asoluter/postgresql github.com/asoluter/docker-postgresql
 ```
 
+The pgvector version is pinned by the `PGVECTOR_VERSION` build argument in the [Dockerfile](Dockerfile). Read the [pgvector upgrade notes](https://github.com/pgvector/pgvector#upgrade-notes) before changing it. To build with a different version:
+
+```bash
+docker build --build-arg PGVECTOR_VERSION=1.0.0 -t asoluter/postgresql github.com/asoluter/docker-postgresql
+```
+
 ## Quickstart
 
 Start PostgreSQL using:
