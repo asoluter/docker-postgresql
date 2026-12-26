@@ -7,6 +7,8 @@ PG_CONF=${PG_DATADIR}/postgresql.conf
 PG_HBA_CONF=${PG_DATADIR}/pg_hba.conf
 PG_IDENT_CONF=${PG_DATADIR}/pg_ident.conf
 PG_RECOVERY_CONF=${PG_DATADIR}/recovery.conf
+# exists while a major version migration is unfinished
+PG_MIGRATION_MARKER=${PG_HOME}/${PG_VERSION}/.migration-in-progress
 
 ## Execute command as PG_USER
 exec_as_postgres() {
@@ -160,7 +162,30 @@ configure_hot_standby() {
   esac
 }
 
+## Undo a migration that failed or was interrupted, so that it is retried
+## instead of starting with an empty database. The old cluster is never modified
+## by pg_upgrade (copy mode), only the unfinished new one is discarded.
+recover_interrupted_migration() {
+  local saved original
+  for saved in "${PG_HOME}"/+([0-9])?(.[0-9]).migrating; do
+    [[ -f ${saved}/main/PG_VERSION ]] || continue
+    original=${saved%.migrating}
+    echo "Restoring ${original} from an interrupted migration..."
+    # anything at the original path was created by apt, not by us
+    rm -rf "${original}"
+    mv "${saved}" "${original}"
+  done
+
+  if [[ -f ${PG_MIGRATION_MARKER} ]]; then
+    echo "Discarding incomplete PostgreSQL ${PG_VERSION} data from an unfinished migration..."
+    find "${PG_DATADIR}" -mindepth 1 -delete
+    rm -f "${PG_MIGRATION_MARKER}"
+  fi
+}
+
 initialize_database() {
+  recover_interrupted_migration
+
   if [[ ! -f ${PG_DATADIR}/PG_VERSION ]]; then
     case ${REPLICATION_MODE} in
       slave|snapshot|backup)
@@ -253,16 +278,17 @@ initialize_database() {
           PG_OLD_HBA_CONF=${PG_OLD_DATADIR}/pg_hba.conf
           PG_OLD_IDENT_CONF=${PG_OLD_DATADIR}/pg_ident.conf
 
-          echo -n "‣ Migration in progress. Please be patient..."
+          echo "‣ Migration in progress. Please be patient..."
           if exec_as_postgres ${PG_BINDIR}/pg_upgrade \
             -b ${PG_OLD_BINDIR} -B ${PG_BINDIR} \
             -d ${PG_OLD_DATADIR} -D ${PG_DATADIR} \
             -o "-c config_file=${PG_OLD_CONF} --hba_file=${PG_OLD_HBA_CONF} --ident_file=${PG_OLD_IDENT_CONF}" \
             -O "-c config_file=${PG_CONF} --hba_file=${PG_HBA_CONF} --ident_file=${PG_IDENT_CONF}"
           then
+            rm -f "${PG_MIGRATION_MARKER}"
             echo
           else
-            echo -n "‣ Migration failed. Exiting..."
+            echo "‣ Migration failed. PostgreSQL ${PG_OLD_VERSION} data is unchanged and the migration will be retried on the next start. Exiting..."
             exit 1
           fi
         fi
