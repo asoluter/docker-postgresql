@@ -80,8 +80,10 @@ set_postgresql_param() {
     return 1
   fi
 
-  # Escape single quotes for valid PostgreSQL syntax (e.g., "test's" -> "test''s")
-  local pg_value="${value//\'/\'\'}"
+  # Escape backslashes and single quotes for valid PostgreSQL syntax
+  # (e.g., "test's" -> "test''s", "a\b" -> "a\\b")
+  local pg_value="${value//\\/\\\\}"
+  pg_value="${pg_value//\'/\'\'}"
   # Escape sed replacement characters (\, &, |)
   local escaped_sed_value
   escaped_sed_value=$(printf '%s\n' "${pg_value}" | sed 's/[\\&|]/\\&/g')
