@@ -1,4 +1,4 @@
-.PHONY: all build release publish docker-push update-version
+.PHONY: all build release publish-version publish docker-push update-version
 
 VERSION ?= $(shell cat VERSION)
 MAJOR ?= $(shell cat VERSION | cut -d. -f1)
@@ -10,7 +10,7 @@ build:
 	@docker build --tag=$(IMAGE):latest .
 
 release:
-	@docker build --tag=$(IMAGE):$(VERSION) --tag=$(IMAGE):$(MAJOR) --tag=$(IMAGE):latest .
+	@docker build --build-arg PG_VERSION=$(MAJOR) --tag=$(IMAGE):$(VERSION) --tag=$(IMAGE):$(MAJOR) --tag=$(IMAGE):latest .
 
 publish-version: release
 	@docker push $(IMAGE):$(VERSION)
@@ -23,4 +23,4 @@ publish: release
 docker-push: publish
 
 update-version:
-	@./scripts/update-version.sh
+	@./scripts/update-version.sh $(VERSION)
