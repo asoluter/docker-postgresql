@@ -28,7 +28,7 @@ map_uidgid() {
     echo "Mapping UID and GID for ${PG_USER}:${PG_USER} to $USERMAP_UID:$USERMAP_GID"
     groupmod -o -g ${USERMAP_GID} ${PG_USER}
     sed -i -e "s|:${USERMAP_ORIG_UID}:${USERMAP_GID}:|:${USERMAP_UID}:${USERMAP_GID}:|" /etc/passwd
-    find ${PG_HOME} -path ${PG_HOME}/\* -prune -o -print0 | xargs -0 chown -h ${PG_USER}:
+    find ${PG_HOME} -path ${PG_HOME}/\* -prune -o -print0 | xargs -0 chown -h ${PG_USER}:${PG_USER}
   fi
 }
 
@@ -36,14 +36,14 @@ create_datadir() {
   echo "Initializing homedir..."
   mkdir -p ${PG_HOME}
   chmod -R 755 ${PG_HOME}
-  chown -R ${PG_USER}: ${PG_HOME}
+  chown -R ${PG_USER}:${PG_USER} ${PG_HOME}
   
   echo "Initializing datadir..."
   mkdir -p ${PG_DATADIR}
   chmod 750 ${PG_DATADIR}
   find ${PG_DATADIR} -type d -exec chmod 0700 {} +
   find ${PG_DATADIR} -type f -exec chmod 0600 {} +
-  chown -R ${PG_USER}: ${PG_DATADIR}
+  chown -R ${PG_USER}:${PG_USER} ${PG_DATADIR}
 }
 
 create_certdir() {
@@ -60,7 +60,7 @@ create_logdir() {
   echo "Initializing logdir..."
   mkdir -p ${PG_LOGDIR}
   chmod -R 1775 ${PG_LOGDIR}
-  chown -R root: ${PG_LOGDIR}
+  chown -R ${PG_USER}:${PG_USER} ${PG_LOGDIR}
 }
 
 create_rundir() {
@@ -68,7 +68,7 @@ create_rundir() {
   mkdir -p ${PG_RUNDIR} ${PG_RUNDIR}/${PG_VERSION}-main.pg_stat_tmp
   chmod -R 0750 ${PG_RUNDIR}
   chmod g+s ${PG_RUNDIR}
-  chown -R ${PG_USER}: ${PG_RUNDIR}
+  chown -R ${PG_USER}:${PG_USER} ${PG_RUNDIR}
 }
 
 set_postgresql_param() {
@@ -488,7 +488,15 @@ configure_postgresql() {
   rm -rf ${PG_DATADIR}/postmaster.pid
   set_postgresql_param "listen_addresses" "127.0.0.1" quiet
   
-  exec_as_postgres ${PG_BINDIR}/pg_ctl -D ${PG_DATADIR} -w start >/dev/null
+  # keep the server log, so that the reason is shown if the server fails to start
+  local start_log
+  start_log=$(exec_as_postgres mktemp)
+  if ! exec_as_postgres ${PG_BINDIR}/pg_ctl -D ${PG_DATADIR} -l "${start_log}" -w start >/dev/null; then
+    echo "ERROR! PostgreSQL failed to start. Server log:" >&2
+    cat "${start_log}" >&2
+    rm -f "${start_log}"
+    exit 1
+  fi
 
   if [[ -n ${PG_PASSWORD} ]]; then
     case $REPLICATION_MODE in
@@ -508,6 +516,7 @@ configure_postgresql() {
 
   # stop the postgres server
   exec_as_postgres ${PG_BINDIR}/pg_ctl -D ${PG_DATADIR} -w stop >/dev/null
+  rm -f "${start_log}"
 
   # listen on all interfaces
   set_postgresql_param "listen_addresses" "*" quiet
