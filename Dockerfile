@@ -51,6 +51,10 @@ RUN chmod 755 /sbin/entrypoint.sh
 
 EXPOSE 5432/tcp
 
+# Fast shutdown: disconnect clients and stop cleanly. The default SIGTERM waits
+# for clients to disconnect, so docker would end up killing the server.
+STOPSIGNAL SIGINT
+
 WORKDIR ${PG_HOME}
 
 ENTRYPOINT ["/sbin/entrypoint.sh"]
