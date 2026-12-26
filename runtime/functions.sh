@@ -6,7 +6,7 @@ source ${PG_APP_HOME}/env-defaults.sh
 PG_CONF=${PG_DATADIR}/postgresql.conf
 PG_HBA_CONF=${PG_DATADIR}/pg_hba.conf
 PG_IDENT_CONF=${PG_DATADIR}/pg_ident.conf
-PG_RECOVERY_CONF=${PG_DATADIR}/recovery.conf
+PG_STANDBY_SIGNAL=${PG_DATADIR}/standby.signal
 # exists while a major version migration is unfinished
 PG_MIGRATION_MARKER=${PG_HOME}/${PG_VERSION}/.migration-in-progress
 
@@ -109,20 +109,11 @@ set_postgresql_param() {
   fi
 }
 
-set_recovery_param() {
-  local key=${1}
-  local value=${2}
-  local hide=${3}
-  if [[ -n ${value} ]]; then
-    local current=$(exec_as_postgres sed -n -e "s/^\(.*\)\(${key}=\)\([^ ']*\)\(.*\)$/\3/p" ${PG_RECOVERY_CONF})
-    if [[ "${current}" != "${value}" ]]; then
-      case ${hide} in
-        true)  echo "‣ Setting primary_conninfo parameter: ${key}" ;;
-        *) echo "‣ Setting primary_conninfo parameter: ${key} = '${value}'" ;;
-      esac
-      exec_as_postgres sed -i "s|${key}=[^ ']*|${key}=${value}|" ${PG_RECOVERY_CONF}
-    fi
-  fi
+## Quote a value for use in a libpq connection string
+quote_conninfo_value() {
+  local value=${1//\\/\\\\}
+  value=${value//\'/\\\'}
+  printf "'%s'" "${value}"
 }
 
 set_hba_param() {
@@ -223,17 +214,17 @@ initialize_database() {
         case ${REPLICATION_MODE} in
           slave)
             echo "Replicating initial data from $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD=$REPLICATION_PASS ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X stream -w >/dev/null
             ;;
           snapshot)
             echo "Generating a snapshot data on $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD=$REPLICATION_PASS ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X fetch -w >/dev/null
             ;;
           backup)
             echo "Backing up data on $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD=$REPLICATION_PASS ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X fetch -w >/dev/null
             exit 0
             ;;
@@ -352,24 +343,24 @@ set_resolvconf_perms() {
 }
 
 configure_recovery() {
+  # not supported since PostgreSQL 12, the server refuses to start if it exists
+  rm -f "${PG_DATADIR}/recovery.conf"
+
   if [[ ${REPLICATION_MODE} == slave ]]; then
     echo "Configuring recovery..."
-    if [[ ! -f ${PG_RECOVERY_CONF} ]]; then
-      # initialize recovery.conf on the firstrun (slave only)
-      exec_as_postgres touch ${PG_RECOVERY_CONF}
-      ( echo "standby_mode = 'on'";
-        echo "primary_conninfo = 'host=${REPLICATION_HOST} port=${REPLICATION_PORT} user=${REPLICATION_USER} password=${REPLICATION_PASS} sslmode=${REPLICATION_SSLMODE}'";
-      ) > ${PG_RECOVERY_CONF}
-    else
-      set_recovery_param "host"      "${REPLICATION_HOST}"
-      set_recovery_param "port"      "${REPLICATION_PORT}"
-      set_recovery_param "user"      "${REPLICATION_USER}"
-      set_recovery_param "password"  "${REPLICATION_PASS}"    "true"
-      set_recovery_param "sslmode"   "${REPLICATION_SSLMODE}"
-    fi
+    local conninfo=(
+      "host=$(quote_conninfo_value "${REPLICATION_HOST}")"
+      "port=$(quote_conninfo_value "${REPLICATION_PORT}")"
+      "user=$(quote_conninfo_value "${REPLICATION_USER}")"
+      "password=$(quote_conninfo_value "${REPLICATION_PASS}")"
+      "sslmode=$(quote_conninfo_value "${REPLICATION_SSLMODE}")"
+    )
+    # quiet, because the value contains the password
+    set_postgresql_param "primary_conninfo" "${conninfo[*]}" quiet
+    exec_as_postgres touch "${PG_STANDBY_SIGNAL}"
   else
-    # recovery.conf can only exist on a slave node, its existence otherwise causes problems
-    rm -rf ${PG_RECOVERY_CONF}
+    # only a slave node may start in standby mode
+    rm -f "${PG_STANDBY_SIGNAL}"
   fi
 }
 
