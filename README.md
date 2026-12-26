@@ -18,6 +18,7 @@
   - [Creating a snapshot](#creating-a-snapshot)
   - [Creating a backup](#creating-a-backup)
   - [Command-line arguments](#command-line-arguments)
+  - [Custom configuration](#custom-configuration)
   - [Logs](#logs)
   - [UID/GID mapping](#uidgid-mapping)
 - [Maintenance](#maintenance)
@@ -316,6 +317,23 @@ docker run --name postgresql -itd --restart always \
 ```
 
 Please refer to the documentation of [postgres](https://www.postgresql.org/docs/current/app-postgres.html) for the complete list of available options.
+
+## Custom configuration
+
+[Settings](https://www.postgresql.org/docs/current/config-setting.html) can be kept outside of the data volume by mounting a directory with `*.conf` files at `/etc/postgresql/conf.d`. They override `postgresql.conf`.
+
+```bash
+docker run --name postgresql -itd --restart always \
+  --volume /srv/docker/postgresql-conf:/etc/postgresql/conf.d:ro \
+  asoluter/postgresql:18
+```
+
+> **Notes**
+>
+> - The files must be readable by the `postgres` user of the container
+> - Restart the container after adding the first file or removing the last one
+> - Settings from `ALTER SYSTEM` and the [command-line arguments](#command-line-arguments) override the ones in `conf.d`
+> - A major version upgrade creates new `postgresql.conf` and `pg_hba.conf` files. Changes made directly in the old files or with `ALTER SYSTEM` are not carried over, the mounted files are
 
 ## Logs
 

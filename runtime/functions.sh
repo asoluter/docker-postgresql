@@ -6,6 +6,8 @@ source ${PG_APP_HOME}/env-defaults.sh
 PG_CONF=${PG_DATADIR}/postgresql.conf
 PG_HBA_CONF=${PG_DATADIR}/pg_hba.conf
 PG_IDENT_CONF=${PG_DATADIR}/pg_ident.conf
+# directory with *.conf files provided by the user
+PG_CONFDIR=/etc/postgresql/conf.d
 PG_STANDBY_SIGNAL=${PG_DATADIR}/standby.signal
 # exists while a major version migration is unfinished
 PG_MIGRATION_MARKER=${PG_HOME}/${PG_VERSION}/.migration-in-progress
@@ -138,6 +140,22 @@ configure_localnet_trust() {
   ' "${PG_HBA_CONF}")
   # written in place to keep the owner and permissions
   printf '%s\n' "${hba}" > "${PG_HBA_CONF}"
+}
+
+## Remove the line added by configure_confdir from the given file
+remove_confdir() {
+  # the last expression adds a missing newline at the end of the file
+  exec_as_postgres sed -i -e "\\|^include_dir = '${PG_CONFDIR}'\$|d" -e '$a\' "${1}"
+}
+
+## Load the settings provided by the user, if there are any
+configure_confdir() {
+  remove_confdir "${PG_CONF}"
+  if compgen -G "${PG_CONFDIR}/*.conf" >/dev/null; then
+    echo "Loading settings from ${PG_CONFDIR}..."
+    # the last value wins, so this has to be at the end
+    echo "include_dir = '${PG_CONFDIR}'" >> "${PG_CONF}"
+  fi
 }
 
 configure_ssl() {
@@ -310,6 +328,9 @@ initialize_database() {
           PG_OLD_CONF=${PG_OLD_DATADIR}/postgresql.conf
           PG_OLD_HBA_CONF=${PG_OLD_DATADIR}/pg_hba.conf
           PG_OLD_IDENT_CONF=${PG_OLD_DATADIR}/pg_ident.conf
+
+          # the user settings are for the new version, the old server may not support them
+          remove_confdir "${PG_OLD_CONF}"
 
           echo "‣ Migration in progress. Please be patient..."
           if exec_as_postgres ${PG_BINDIR}/pg_upgrade \
@@ -503,11 +524,12 @@ configure_postgresql() {
   # start postgres server internally for the creation of users and databases
   rm -rf ${PG_DATADIR}/postmaster.pid
   set_postgresql_param "listen_addresses" "127.0.0.1" quiet
+  configure_confdir
   
   # keep the server log, so that the reason is shown if the server fails to start
   local start_log
   start_log=$(exec_as_postgres mktemp)
-  if ! exec_as_postgres ${PG_BINDIR}/pg_ctl -D ${PG_DATADIR} -l "${start_log}" -w start >/dev/null; then
+  if ! exec_as_postgres ${PG_BINDIR}/pg_ctl -D ${PG_DATADIR} -l "${start_log}" -o "-c listen_addresses=127.0.0.1" -w start >/dev/null; then
     echo "ERROR! PostgreSQL failed to start. Server log:" >&2
     cat "${start_log}" >&2
     rm -f "${start_log}"
