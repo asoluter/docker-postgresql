@@ -124,6 +124,22 @@ set_hba_param() {
   fi
 }
 
+## Add or remove the rule that trusts the local network. The first matching rule
+## wins, so it has to be above the rules that ask everyone for a password.
+configure_localnet_trust() {
+  local hba
+  hba=$(awk -v trust="${PG_TRUST_LOCALNET}" '
+    BEGIN { rule = "host all all samenet trust" }
+    { line = $0; $1 = $1 }
+    $0 == rule { next }
+    trust == "true" && !added && /^host all all (0\.0\.0\.0\/0|::0?\/0|all) / { print rule; added = 1 }
+    { print line }
+    END { if (trust == "true" && !added) print rule }
+  ' "${PG_HBA_CONF}")
+  # written in place to keep the owner and permissions
+  printf '%s\n' "${hba}" > "${PG_HBA_CONF}"
+}
+
 configure_ssl() {
   ## NOT SURE IF THIS IS A GOOD ALTERNATIVE TO ENABLE SSL SUPPORT BY DEFAULT ##
   ## BECAUSE USERS WHO PULL A PREBUILT IMAGE WILL HAVE THE SAME CERTIFICATES ##
@@ -336,16 +352,16 @@ initialize_database() {
   # configure password encryption
   set_postgresql_param "password_encryption" "scram-sha-256"
 
-  # trust connections from local network
-  if [[ ${PG_TRUST_LOCALNET} == true ]]; then
-    echo "Trusting connections from the local network..."
-    set_hba_param "host all all samenet trust"
-  fi
-
   # allow remote connections to postgresql database
   # use forward-compatible md5 option
   set_hba_param "host all all 0.0.0.0/0 md5"
   set_hba_param "host all all ::0/0 md5"
+
+  # trust connections from local network
+  if [[ ${PG_TRUST_LOCALNET} == true ]]; then
+    echo "Trusting connections from the local network..."
+  fi
+  configure_localnet_trust
 }
 
 set_resolvconf_perms() {

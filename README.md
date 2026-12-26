@@ -115,6 +115,8 @@ docker run --name postgresql -itd --restart always \
 > **Note**
 >
 > The local network here is network to which the container is attached. This has different meanings depending on the `--net` parameter specified while starting the container. In the default configuration, this parameter would trust connections from other containers on the `docker0` bridge.
+>
+> The setting is applied on every start. Connections are no longer trusted once the container is started without `PG_TRUST_LOCALNET=true`.
 
 ## Setting `postgres` user password
 
