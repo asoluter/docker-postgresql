@@ -129,7 +129,7 @@ docker run --name postgresql -itd --restart always \
 
 > **Note**
 >
-> When [persistence](#persistence) is in use, `PG_PASSWORD` is effective on the first run.
+> The password is set to `PG_PASSWORD` on every start, replacing any password that was changed manually. If `PG_PASSWORD` is not specified, the existing password is kept.
 
 ## Creating database user
 
@@ -145,7 +145,7 @@ docker run --name postgresql -itd --restart always \
 >
 > - The created user can login remotely
 > - The container will error out if a password is not specified for the user
-> - No changes will be made if the user already exists
+> - If the user already exists, its password is set to `DB_PASS` on every start
 > - Only a single user can be created at each launch
 
 ## Creating databases
@@ -213,7 +213,7 @@ docker run --name postgresql -itd --restart always \
 >
 > - The created user can login remotely
 > - The container will error out if a password is not specified for the user
-> - No changes will be made if the user already exists
+> - If the user already exists, its password is set to `REPLICATION_PASS` on every start
 > - Only a single user can be created at each launch
 
 *It is a good idea to create a replication user even if you are not going to use it as it will allow you to setup slave nodes and/or generate snapshots and backups when the need arises.*
