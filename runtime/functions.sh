@@ -184,17 +184,17 @@ initialize_database() {
     case ${REPLICATION_MODE} in
       slave|snapshot|backup)
         if [[ -z $REPLICATION_HOST ]]; then
-          echo "ERROR! Cannot continue without the REPLICATION_HOST. Exiting..."
+          echo "ERROR! Cannot continue without the REPLICATION_HOST. Exiting..." >&2
           exit 1
         fi
 
         if [[ -z $REPLICATION_USER ]]; then
-          echo "ERROR! Cannot continue without the REPLICATION_USER. Exiting..."
+          echo "ERROR! Cannot continue without the REPLICATION_USER. Exiting..." >&2
           exit 1
         fi
 
         if [[ -z $REPLICATION_PASS ]]; then
-          echo "ERROR! Cannot continue without the REPLICATION_PASS. Exiting..."
+          echo "ERROR! Cannot continue without the REPLICATION_PASS. Exiting..." >&2
           exit 1
         fi
 
@@ -204,7 +204,7 @@ initialize_database() {
         do
           timeout=$(expr $timeout - 1)
           if [[ $timeout -eq 0 ]]; then
-            echo "Timeout! Exiting..."
+            echo "Timeout! Exiting..." >&2
             exit 1
           fi
           echo -n "."
@@ -236,7 +236,7 @@ initialize_database() {
         local master_version
         master_version=$(cat "${PG_DATADIR}/PG_VERSION")
         if [[ ${master_version} != "${PG_VERSION}" ]]; then
-          echo "ERROR! $REPLICATION_HOST is running PostgreSQL ${master_version}, but this image is PostgreSQL ${PG_VERSION}. Exiting..."
+          echo "ERROR! $REPLICATION_HOST is running PostgreSQL ${master_version}, but this image is PostgreSQL ${PG_VERSION}. Exiting..." >&2
           find "${PG_DATADIR}" -mindepth 1 -delete
           exit 1
         fi
@@ -253,7 +253,7 @@ initialize_database() {
 
           echo "‣ Installing PostgreSQL ${PG_OLD_VERSION}..."
           if ! ( apt update &&  DEBIAN_FRONTEND=noninteractive apt install -y postgresql-${PG_OLD_VERSION} postgresql-client-${PG_OLD_VERSION} "postgresql-${PG_OLD_VERSION}-pgvector=${PGVECTOR_VERSION}-*" postgresql-${PG_OLD_VERSION}-postgis-3 postgresql-${PG_OLD_VERSION}-postgis-3-scripts ) >/dev/null; then
-            echo "ERROR! Failed to install PostgreSQL ${PG_OLD_VERSION}. Exiting..."
+            echo "ERROR! Failed to install PostgreSQL ${PG_OLD_VERSION}. Exiting..." >&2
             # first move the old data back
             rm -rf ${PG_HOME}/${PG_OLD_VERSION}
             mv ${PG_HOME}/${PG_OLD_VERSION}.migrating ${PG_HOME}/${PG_OLD_VERSION}
@@ -311,7 +311,7 @@ initialize_database() {
             rm -f "${PG_MIGRATION_MARKER}"
             echo
           else
-            echo "‣ Migration failed. PostgreSQL ${PG_OLD_VERSION} data is unchanged and the migration will be retried on the next start. Exiting..."
+            echo "‣ Migration failed. PostgreSQL ${PG_OLD_VERSION} data is unchanged and the migration will be retried on the next start. Exiting..." >&2
             exit 1
           fi
         fi
@@ -383,7 +383,7 @@ create_user() {
         ;;
       *)
         if [[ -z ${DB_PASS} ]]; then
-          echo "ERROR! Please specify a password for DB_USER in DB_PASS. Exiting..."
+          echo "ERROR! Please specify a password for DB_USER in DB_PASS. Exiting..." >&2
           exit 1
         fi
         local SAFE_DB_PASS="${DB_PASS//\'/\'\'}"
@@ -441,7 +441,7 @@ create_replication_user() {
       slave|snapshot|backup) ;; # replication user can only be created on the master
       *)
         if [[ -z ${REPLICATION_PASS} ]]; then
-          echo "ERROR! Please specify a password for REPLICATION_USER in REPLICATION_PASS. Exiting..."
+          echo "ERROR! Please specify a password for REPLICATION_USER in REPLICATION_PASS. Exiting..." >&2
           exit 1
         fi
 
