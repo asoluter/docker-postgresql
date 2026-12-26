@@ -10,7 +10,7 @@ build:
 	@docker build --tag=$(IMAGE):latest .
 
 release:
-	@docker build --build-arg PG_VERSION=$(MAJOR) --tag=$(IMAGE):$(VERSION) --tag=$(IMAGE):$(MAJOR) --tag=$(IMAGE):latest .
+	@docker build --pull --no-cache --build-arg PG_VERSION=$(MAJOR) --tag=$(IMAGE):$(VERSION) --tag=$(IMAGE):$(MAJOR) --tag=$(IMAGE):latest .
 
 publish-version: release
 	@docker push $(IMAGE):$(VERSION)
