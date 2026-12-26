@@ -262,12 +262,25 @@ initialize_database() {
           mv ${PG_HOME}/${PG_OLD_VERSION}.migrating ${PG_HOME}/${PG_OLD_VERSION}
         fi
 
+        # pg_upgrade requires both clusters to have the same checksum setting,
+        # if the old one has none they are enabled after the migration
+        local checksums_opt="--data-checksums"
+        if [[ -n ${PG_OLD_VERSION} ]]; then
+          local old_checksums
+          old_checksums=$(LC_ALL=C /usr/lib/postgresql/${PG_OLD_VERSION}/bin/pg_controldata -D ${PG_HOME}/${PG_OLD_VERSION}/main | awk -F': *' '/^Data page checksum version/ {print $2}')
+          if [[ ${old_checksums} == 0 ]]; then
+            echo "‣ PostgreSQL ${PG_OLD_VERSION} data has no checksums, they will be enabled after the migration..."
+            checksums_opt="--no-data-checksums"
+          fi
+          touch "${PG_MIGRATION_MARKER}"
+        fi
+
         if [[ -n $PG_PASSWORD ]]; then
           echo "${PG_PASSWORD}" > /tmp/pwfile
         fi
 
         exec_as_postgres ${PG_BINDIR}/initdb --pgdata=${PG_DATADIR} \
-          --username=${PG_USER} --encoding=unicode --data-checksums --auth=trust ${PG_PASSWORD:+--pwfile=/tmp/pwfile} >/dev/null
+          --username=${PG_USER} --encoding=unicode ${checksums_opt} --auth=trust ${PG_PASSWORD:+--pwfile=/tmp/pwfile} >/dev/null
 
         [[ -f /tmp/pwfile ]] && rm -f /tmp/pwfile
 
@@ -285,6 +298,12 @@ initialize_database() {
             -o "-c config_file=${PG_OLD_CONF} --hba_file=${PG_OLD_HBA_CONF} --ident_file=${PG_OLD_IDENT_CONF}" \
             -O "-c config_file=${PG_CONF} --hba_file=${PG_HBA_CONF} --ident_file=${PG_IDENT_CONF}"
           then
+            if [[ ${checksums_opt} == "--no-data-checksums" ]]; then
+              echo "‣ Enabling data checksums. This can take a while on large databases..."
+              if ! exec_as_postgres ${PG_BINDIR}/pg_checksums --enable -D ${PG_DATADIR} >/dev/null; then
+                echo "WARNING: Failed to enable data checksums, continuing without them. To retry, stop the database and run pg_checksums --enable." >&2
+              fi
+            fi
             rm -f "${PG_MIGRATION_MARKER}"
             echo
           else
