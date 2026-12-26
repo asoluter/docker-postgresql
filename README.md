@@ -252,8 +252,10 @@ docker run --name postgresql-slave01 -itd --restart always \
 >
 > - The default value of `REPLICATION_PORT` is `5432`
 > - The default value of `REPLICATION_SSLMODE` is `prefer`
+> - `REPLICATION_SSLMODE=verify-ca` and `verify-full` require the CA certificate that signed the master's certificate. Copy it to `/var/lib/postgresql/.postgresql/root.crt` in the data volume of the slave before starting it. With `verify-full`, `REPLICATION_HOST` must also match a name in the master's certificate.
 > - The value of `REPLICATION_USER` and `REPLICATION_PASS` should be the same as the ones specified on the master node.
-> - With [persistence](#persistence) in use, if the container is stopped and started, for the container continue to function as a slave you need to ensure that `REPLICATION_MODE=slave` is defined in the containers environment. In the absense of which the slave configuration will be turned off and the node will allow writing to it while having the last synced data from the master.
+> - With [persistence](#persistence) in use, if the container is stopped and started, for the container continue to function as a slave you need to ensure that `REPLICATION_MODE=slave` and the other `REPLICATION_*` variables are defined in the containers environment on every start. In the absense of which the slave configuration will be turned off and the node will allow writing to it while having the last synced data from the master.
+> - When upgrading to a new major version, upgrade the master first. Slave nodes do not migrate their data, they copy it again from the master.
 
 And just like that with minimal effort you have a PostgreSQL replication cluster setup. You can create additional slaves to scale the cluster horizontally.
 

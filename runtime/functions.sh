@@ -52,7 +52,8 @@ create_certdir() {
   chmod -R 0750 ${PG_CERTDIR}
   [[ -f ${PG_CERTDIR}/server.crt ]] && chmod 0644 ${PG_CERTDIR}/server.crt
   [[ -f ${PG_CERTDIR}/server.key ]] && chmod 0640 ${PG_CERTDIR}/server.key
-  chown -R root: ${PG_CERTDIR}
+  # the server must be able to read the certificate and the key
+  chown -R root:${PG_USER} ${PG_CERTDIR}
 }
 
 create_logdir() {
@@ -214,21 +215,31 @@ initialize_database() {
         case ${REPLICATION_MODE} in
           slave)
             echo "Replicating initial data from $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" PGSSLMODE="${REPLICATION_SSLMODE}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X stream -w >/dev/null
             ;;
           snapshot)
             echo "Generating a snapshot data on $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" PGSSLMODE="${REPLICATION_SSLMODE}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X fetch -w >/dev/null
             ;;
           backup)
             echo "Backing up data on $REPLICATION_HOST..."
-            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
+            exec_as_postgres PGPASSWORD="${REPLICATION_PASS}" PGSSLMODE="${REPLICATION_SSLMODE}" ${PG_BINDIR}/pg_basebackup -D ${PG_DATADIR} \
               -h ${REPLICATION_HOST} -p ${REPLICATION_PORT} -U ${REPLICATION_USER} -X fetch -w >/dev/null
             exit 0
             ;;
         esac
+
+        # a copy from another major version can never start, discard it so that
+        # it is copied again once the master is upgraded
+        local master_version
+        master_version=$(cat "${PG_DATADIR}/PG_VERSION")
+        if [[ ${master_version} != "${PG_VERSION}" ]]; then
+          echo "ERROR! $REPLICATION_HOST is running PostgreSQL ${master_version}, but this image is PostgreSQL ${PG_VERSION}. Exiting..."
+          find "${PG_DATADIR}" -mindepth 1 -delete
+          exit 1
+        fi
         ;;
       *)
         echo "Initializing database..."
