@@ -1,7 +1,7 @@
 services:
   PostgreSQL:
     restart: always
-    image: asoluter/postgresql:18
+    image: asoluter/postgresql:19
     ports:
       - "5432:5432"
     environment:

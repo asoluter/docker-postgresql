@@ -9,7 +9,7 @@ FROM ubuntu:resolute
 
 LABEL maintainer="asoluter@gmail.com"
 
-ARG PG_VERSION=18
+ARG PG_VERSION=19
 ARG PGVECTOR_VERSION=1.0.0
 
 ENV PG_APP_HOME="/etc/docker-postgresql" \
